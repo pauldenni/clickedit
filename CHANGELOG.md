@@ -33,7 +33,7 @@ This project follows semantic versioning.
 - Improved consistency and predictability of double-click behavior
 
 ### Notes
-- Cursor placement is best-effort due to differences between Reading and Edit modesg
+- Cursor placement is best-effort due to differences between Reading and Edit modes
 
 ---
 

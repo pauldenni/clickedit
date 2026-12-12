@@ -6,6 +6,7 @@ import {
   Setting,
   WorkspaceLeaf,
 } from "obsidian";
+import type { SettingDefinitionItem } from "obsidian";
 
 /**
  * ClickEdit Plugin
@@ -34,6 +35,13 @@ const DEFAULT_SETTINGS: ClickEditSettings = {
 
 export default class ClickEditPlugin extends Plugin {
   settings: ClickEditSettings = DEFAULT_SETTINGS;
+
+  /**
+   * Note containers that already have ClickEdit's listeners. Kept in memory
+   * rather than as a mark on the element, so nothing outlives the plugin: if
+   * ClickEdit is turned off and on again, open notes get listeners again.
+   */
+  private attachedContainers = new WeakSet<HTMLElement>();
 
   async onload() {
     await this.loadSettings();
@@ -71,7 +79,7 @@ export default class ClickEditPlugin extends Plugin {
 
   /**
    * Attaches ClickEdit event handlers to Markdown leaves.
-   * Uses a dataset flag to prevent duplicate listeners on the same container.
+   * Skips containers that already have them, so listeners aren't added twice.
    */
   private attachToMarkdownLeaves() {
     this.app.workspace.iterateAllLeaves((leaf) => {
@@ -80,8 +88,8 @@ export default class ClickEditPlugin extends Plugin {
 
       const container = view.containerEl;
 
-      if (container.dataset.clickEditAttached === "true") return;
-      container.dataset.clickEditAttached = "true";
+      if (this.attachedContainers.has(container)) return;
+      this.attachedContainers.add(container);
 
       let sequenceStartedInReadMode = false;
 
@@ -94,12 +102,12 @@ export default class ClickEditPlugin extends Plugin {
         if (this.shouldIgnoreDoubleClick(event)) return;
 
         if (event.detail === 3 && this.settings.tripleClickToSource) {
-          this.enterEditModeAtClick(leaf, event, true);
+          void this.enterEditModeAtClick(leaf, event, true);
           return;
         }
 
         if (event.detail === 2 && this.settings.doubleClickToEdit) {
-          this.enterEditModeAtClick(leaf, event);
+          void this.enterEditModeAtClick(leaf, event);
         }
       });
 
@@ -108,7 +116,7 @@ export default class ClickEditPlugin extends Plugin {
         if (event.key !== "Escape") return;
         if (!this.isEditMode(leaf)) return;
 
-        this.enterReadingMode(leaf);
+        void this.enterReadingMode(leaf);
       });
     });
   }
@@ -121,14 +129,14 @@ export default class ClickEditPlugin extends Plugin {
     const leaf = this.getActiveMarkdownLeaf();
     if (!leaf) return;
 
-    this.enterEditMode(leaf);
+    void this.enterEditMode(leaf);
   }
 
   private enterReadingModeForActiveLeaf() {
     const leaf = this.getActiveMarkdownLeaf();
     if (!leaf) return;
 
-    this.enterReadingMode(leaf);
+    void this.enterReadingMode(leaf);
   }
 
   private toggleModeForActiveLeaf() {
@@ -136,9 +144,9 @@ export default class ClickEditPlugin extends Plugin {
     if (!leaf) return;
 
     if (this.isReadingMode(leaf)) {
-      this.enterEditMode(leaf);
+      void this.enterEditMode(leaf);
     } else {
-      this.enterReadingMode(leaf);
+      void this.enterReadingMode(leaf);
     }
   }
 
@@ -225,7 +233,7 @@ export default class ClickEditPlugin extends Plugin {
 
     await leaf.setViewState(viewState);
 
-    requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => {
       const view = leaf.view;
       if (!(view instanceof MarkdownView)) return;
       view.editor.focus();
@@ -251,7 +259,7 @@ export default class ClickEditPlugin extends Plugin {
 
     await leaf.setViewState(viewState);
 
-    requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => {
       const view = leaf.view;
       if (!(view instanceof MarkdownView)) return;
 
@@ -382,7 +390,8 @@ export default class ClickEditPlugin extends Plugin {
   }
 
   async loadSettings() {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    const saved = (await this.loadData()) as Partial<ClickEditSettings> | null;
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, saved);
   }
 
   async saveSettings() {
@@ -390,6 +399,59 @@ export default class ClickEditPlugin extends Plugin {
   }
 }
 
+type SettingKey = keyof ClickEditSettings;
+
+interface SettingSpec {
+  key: SettingKey;
+  name: string;
+  desc: string;
+  /** A dropdown's choices, value to label. Settings without one are toggles. */
+  options?: Record<string, string>;
+}
+
+const SETTING_SPECS: SettingSpec[] = [
+  {
+    key: "doubleClickToEdit",
+    name: "Double-click to edit",
+    desc: "Double-click a note in reading mode to enter edit mode.",
+  },
+  {
+    key: "tripleClickToSource",
+    name: "Triple-click for source mode",
+    desc: "Triple-click a note in reading mode to go straight to source mode.",
+  },
+  {
+    key: "escapeToReading",
+    name: "Escape to reading mode",
+    desc: "Press Escape while editing to return to reading mode.",
+  },
+  {
+    key: "editMode",
+    name: "Edit mode",
+    desc: "Choose whether ClickEdit opens notes in Live Preview or source mode.",
+    options: { "live-preview": "Live Preview", source: "Source mode" },
+  },
+  {
+    key: "ignoreCodeBlocks",
+    name: "Ignore code blocks",
+    desc: "Do not enter edit mode when double-clicking inline code or code blocks.",
+  },
+  {
+    key: "ignoreInteractiveElements",
+    name: "Ignore interactive elements",
+    desc: "Do not enter edit mode when double-clicking buttons, inputs, fold controls, or similar UI elements.",
+  },
+];
+
+function isSettingKey(key: string): key is SettingKey {
+  return SETTING_SPECS.some((spec) => spec.key === key);
+}
+
+/**
+ * Obsidian 1.13 and later build the tab from getSettingDefinitions(), which
+ * also puts these settings in the settings search. Older versions call
+ * display() instead. Both read SETTING_SPECS and save through setControlValue().
+ */
 class ClickEditSettingTab extends PluginSettingTab {
   plugin: ClickEditPlugin;
 
@@ -398,83 +460,50 @@ class ClickEditSettingTab extends PluginSettingTab {
     this.plugin = plugin;
   }
 
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    return SETTING_SPECS.map((spec) => ({
+      name: spec.name,
+      desc: spec.desc,
+      control: spec.options
+        ? { type: "dropdown", key: spec.key, options: spec.options }
+        : { type: "toggle", key: spec.key },
+    }));
+  }
+
+  getControlValue(key: string): unknown {
+    return isSettingKey(key) ? this.plugin.settings[key] : undefined;
+  }
+
+  async setControlValue(key: string, value: unknown): Promise<void> {
+    if (!isSettingKey(key)) return;
+    const spec = SETTING_SPECS.find((s) => s.key === key);
+    if (spec?.options) {
+      if (typeof value !== "string" || !(value in spec.options)) return;
+    } else if (typeof value !== "boolean") {
+      return;
+    }
+    (this.plugin.settings as unknown as Record<SettingKey, unknown>)[key] = value;
+    await this.plugin.saveSettings();
+  }
+
+  /** For Obsidian before 1.13. */
   display(): void {
     const { containerEl } = this;
-
     containerEl.empty();
 
-    new Setting(containerEl)
-      .setName("Double-click to edit")
-      .setDesc("Double-click a note in reading mode to enter edit mode.")
-      .addToggle((toggle) =>
-        toggle
-          .setValue(this.plugin.settings.doubleClickToEdit)
-          .onChange(async (value) => {
-            this.plugin.settings.doubleClickToEdit = value;
-            await this.plugin.saveSettings();
-          })
-      );
-
-    new Setting(containerEl)
-      .setName("Triple-click for source mode")
-      .setDesc("Triple-click a note in reading mode to go straight to source mode.")
-      .addToggle((toggle) =>
-        toggle
-          .setValue(this.plugin.settings.tripleClickToSource)
-          .onChange(async (value) => {
-            this.plugin.settings.tripleClickToSource = value;
-            await this.plugin.saveSettings();
-          })
-      );
-
-    new Setting(containerEl)
-      .setName("Escape to reading mode")
-      .setDesc("Press Escape while editing to return to reading mode.")
-      .addToggle((toggle) =>
-        toggle
-          .setValue(this.plugin.settings.escapeToReading)
-          .onChange(async (value) => {
-            this.plugin.settings.escapeToReading = value;
-            await this.plugin.saveSettings();
-          })
-      );
-
-    new Setting(containerEl)
-      .setName("Edit mode")
-      .setDesc("Choose whether ClickEdit opens notes in Live Preview or source mode.")
-      .addDropdown((dropdown) =>
-        dropdown
-          .addOption("live-preview", "Live Preview")
-          .addOption("source", "Source mode")
-          .setValue(this.plugin.settings.editMode)
-          .onChange(async (value) => {
-            this.plugin.settings.editMode = value as "live-preview" | "source";
-            await this.plugin.saveSettings();
-          })
-      );
-
-    new Setting(containerEl)
-      .setName("Ignore code blocks")
-      .setDesc("Do not enter edit mode when double-clicking inline code or code blocks.")
-      .addToggle((toggle) =>
-        toggle
-          .setValue(this.plugin.settings.ignoreCodeBlocks)
-          .onChange(async (value) => {
-            this.plugin.settings.ignoreCodeBlocks = value;
-            await this.plugin.saveSettings();
-          })
-      );
-
-    new Setting(containerEl)
-      .setName("Ignore interactive elements")
-      .setDesc("Do not enter edit mode when double-clicking buttons, inputs, fold controls, or similar UI elements.")
-      .addToggle((toggle) =>
-        toggle
-          .setValue(this.plugin.settings.ignoreInteractiveElements)
-          .onChange(async (value) => {
-            this.plugin.settings.ignoreInteractiveElements = value;
-            await this.plugin.saveSettings();
-          })
-      );
+    for (const spec of SETTING_SPECS) {
+      const setting = new Setting(containerEl).setName(spec.name).setDesc(spec.desc);
+      const { options } = spec;
+      if (options) {
+        setting.addDropdown((dropdown) => dropdown
+          .addOptions(options)
+          .setValue(String(this.plugin.settings[spec.key]))
+          .onChange((value) => this.setControlValue(spec.key, value)));
+      } else {
+        setting.addToggle((toggle) => toggle
+          .setValue(Boolean(this.plugin.settings[spec.key]))
+          .onChange((value) => this.setControlValue(spec.key, value)));
+      }
+    }
   }
 }

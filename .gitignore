@@ -1,4 +1,12 @@
+# Dependencies
 node_modules/
+
+# Build output (built and attached to releases by .github/workflows/release.yml)
+main.js
+
+# Plugin data and local dev settings
 data.json
-package-lock.json
-.DS_Storegit 
+.vault-plugin-dir
+
+# macOS
+.DS_Store
