@@ -1,67 +1,36 @@
-# ClickEdit - Obsidian Plugin
+# ClickEdit
 
-ClickEdit makes switching into edit mode feel more natural in Obsidian.
-
-Double-click a note in Reading mode to start editing. Press Escape to return to Reading mode.
-
-## Features
-
-- Double-click to enter edit mode
-- Press Escape to return to Reading mode
-- Places the cursor near where you clicked when possible
-- Ignores links so double-clicking a link does not trigger edit mode
-- Optional settings for checkboxes, code blocks, and interactive elements
-- Supports Live Preview or Source mode
-
-## Screenshots
+Makes switching into edit mode feel natural. Double-click a note in Reading mode to start editing, and press Escape to go back to Reading mode.
 
 ![ClickEdit in Reading mode](assets/clickedit.gif)
 
-![ClickEdit settings](assets/clickedit-settings.png)
+- **Double-click to edit:** the cursor lands as close as it can to where you clicked.
+- **Escape to read:** press Escape while editing to return to Reading mode.
+- **Triple-click for source mode:** optional, off by default.
+- **Leaves clicks alone where they matter:** double-clicking a link or checkbox does what it always did, and you can also have ClickEdit ignore code blocks, buttons and other controls.
 
-## Usage
+ClickEdit only acts on double-clicks in Reading mode, so double-clicking in the editor works as usual.
 
-1. Open a note in Reading mode.
-2. Double-click in the note body to enter edit mode.
-3. Press Escape to return to Reading mode.
+## Install
 
-ClickEdit only responds to double-clicks while a note is already in Reading mode, so normal double-click behavior inside edit mode is preserved.
+In Obsidian, open **Settings → Community plugins → Browse**, search for **ClickEdit**, then install and enable it. ClickEdit needs Obsidian 1.5.0 or later.
+
+To install it by hand, download `main.js` and `manifest.json` from the [latest release](https://github.com/pauldenni/clickedit/releases/latest), put them in your vault's `.obsidian/plugins/clickedit/` folder, and enable ClickEdit under **Settings → Community plugins**.
 
 ## Settings
 
-ClickEdit includes settings for:
+![ClickEdit settings](assets/clickedit-settings.png)
 
-- Double-click to edit
-- Escape to Reading mode
-- Edit mode preference: Live Preview or Source mode
-- Links and checkboxes are protected by default so Obsidian’s normal behavior is preserved
-- Optional safeguards for code blocks and interactive elements
-- Ignore code blocks
-- Ignore interactive elements
+- **Double-click to edit**, **triple-click for source mode** and **Escape to reading mode:** turn each one on or off.
+- **Edit mode:** open notes in Live Preview or source mode.
+- **Ignore code blocks** and **ignore interactive elements:** don't start editing when you double-click these.
 
-## Manual installation
-
-1. Download the latest release files:
-   - `main.js`
-   - `manifest.json`
-2. Create this folder in your vault:
-
-```text
-.obsidian/plugins/clickedit/
-```
-
-3. Move `main.js` and `manifest.json` into that folder.
-4. Restart Obsidian.
-5. Go to **Settings → Community plugins** and enable **ClickEdit**.
+ClickEdit also adds three commands: **Enter edit mode**, **Enter reading mode** and **Toggle reading/editing mode**.
 
 ## Known limitations
 
-Cursor placement is best-effort. Obsidian needs to switch from Reading mode into the editor, and some rendered elements may not map perfectly back to an exact editor position.
-
-## Acknowledgements
-
-ClickEdit was inspired by the general idea of using double-click and Escape to move between reading and editing states in Obsidian. This implementation was built with additional settings, safer event handling, cursor placement, and interaction safeguards.
+Placing the cursor is a best guess. Some rendered elements, such as embeds and tables, don't map exactly back to a spot in the text.
 
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE).
