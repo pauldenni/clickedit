@@ -6,6 +6,14 @@ This project follows semantic versioning.
 
 ---
 
+## [1.2.1] - 2026-12-12
+
+### Fixed
+- Double-clicking a list item puts the cursor on that item's line. It used to land on a line near the top of the note
+- Double-clicking a word on a later line of a multi-line paragraph puts the cursor on that word
+
+---
+
 ## [1.2.0] - 2026-12-12
 
 ### Added

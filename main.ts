@@ -1,5 +1,6 @@
 import {
   App,
+  MarkdownPostProcessorContext,
   MarkdownView,
   Plugin,
   PluginSettingTab,
@@ -24,6 +25,16 @@ interface ClickEditSettings {
   ignoreInteractiveElements: boolean;
 }
 
+/** Where a double-click landed, captured in Reading mode before switching. */
+interface TextAnchor {
+  /** First line of the note the click maps to, or null if unknown. */
+  line: number | null;
+  /** Last line of the clicked block, to search for the selected word. */
+  lastLine: number | null;
+  blockText: string;
+  selectedText: string;
+}
+
 const DEFAULT_SETTINGS: ClickEditSettings = {
   doubleClickToEdit: true,
   tripleClickToSource: false,
@@ -43,10 +54,32 @@ export default class ClickEditPlugin extends Plugin {
    */
   private attachedContainers = new WeakSet<HTMLElement>();
 
+  /**
+   * The render context of each block in Reading mode, so a click can be traced
+   * back to its line in the note. `data-line` on a list item counts from the
+   * start of its list, so it needs the line the block starts on.
+   */
+  private sectionContexts = new WeakMap<HTMLElement, MarkdownPostProcessorContext>();
+
   async onload() {
     await this.loadSettings();
 
     this.addSettingTab(new ClickEditSettingTab(this.app, this));
+
+    this.registerMarkdownPostProcessor((el, ctx) => {
+      this.sectionContexts.set(el, ctx);
+    });
+
+    // Notes already open in Reading mode were rendered before ClickEdit
+    // loaded: render them again so their blocks are known.
+    this.app.workspace.onLayoutReady(() => {
+      this.app.workspace.iterateAllLeaves((leaf) => {
+        const view = leaf.view;
+        if (view instanceof MarkdownView && view.getMode() === "preview") {
+          view.previewMode.rerender(true);
+        }
+      });
+    });
 
     this.addCommand({
       id: "enter-edit-mode",
@@ -290,15 +323,11 @@ export default class ClickEditPlugin extends Plugin {
   /**
    * Captures the best available anchor before switching from Reading mode to edit mode.
    *
-   * Obsidian often includes `data-line` attributes in rendered preview content.
-   * When available, that line number is more reliable than matching text after
-   * the rendered DOM is replaced by the editor. Text anchors remain as fallback.
+   * The clicked block's line in the note, when known, is more reliable than
+   * matching text after the rendered DOM is replaced by the editor. Text anchors
+   * remain as fallback.
    */
-  private getTextAnchorFromClick(event: MouseEvent): {
-    line: number | null;
-    blockText: string;
-    selectedText: string;
-  } {
+  private getTextAnchorFromClick(event: MouseEvent): TextAnchor {
     const target = event.target as HTMLElement | null;
     const selectedText = window.getSelection()?.toString().trim() ?? "";
 
@@ -306,39 +335,68 @@ export default class ClickEditPlugin extends Plugin {
       "[data-line], p, li, h1, h2, h3, h4, h5, h6, blockquote, td, th"
     ) as HTMLElement | null;
 
-    const dataLineElement = target?.closest("[data-line]") as HTMLElement | null;
-    const rawLine = dataLineElement?.getAttribute("data-line");
-    const parsedLine = rawLine !== null && rawLine !== undefined ? Number(rawLine) : null;
-
     const blockText = block?.textContent?.trim() ?? target?.textContent?.trim() ?? "";
 
     return {
-      line: parsedLine !== null && Number.isFinite(parsedLine) ? parsedLine : null,
+      ...this.getClickedLines(target),
       blockText: this.normalizeText(blockText),
       selectedText: this.normalizeText(selectedText),
     };
   }
 
   /**
+   * Works out which lines of the note the clicked block covers, from the block's
+   * render context. Inside a list, `data-line` is the item's offset from the
+   * start of the list. Returns nulls when the block's context isn't known, so
+   * the caller falls back to matching text.
+   */
+  private getClickedLines(target: HTMLElement | null): {
+    line: number | null;
+    lastLine: number | null;
+  } {
+    const unknown = { line: null, lastLine: null };
+
+    let sectionEl: HTMLElement | null = target;
+    while (sectionEl && !this.sectionContexts.has(sectionEl)) {
+      sectionEl = sectionEl.parentElement;
+    }
+    if (!sectionEl) return unknown;
+
+    const info = this.sectionContexts.get(sectionEl)?.getSectionInfo(sectionEl);
+    if (!info) return unknown;
+
+    const lineEl = target?.closest("[data-line]");
+    const offset = lineEl && sectionEl.contains(lineEl) ? Number(lineEl.getAttribute("data-line")) : 0;
+    const line = info.lineStart + (Number.isFinite(offset) ? offset : 0);
+
+    return { line: Math.min(line, info.lineEnd), lastLine: info.lineEnd };
+  }
+
+  /**
    * Finds the editor position that best matches the captured anchor.
    *
-   * Preferred path: use Obsidian's rendered `data-line` value and place the
-   * cursor on that source line, near the selected word when available.
+   * Preferred path: use the clicked block's lines in the note and place the
+   * cursor on the selected word within them, or at the start of the line.
    * Fallback path: search for the selected text or surrounding block text.
    */
   private findAnchorPosition(
     editor: MarkdownView["editor"],
-    anchor: { line: number | null; blockText: string; selectedText: string }
+    anchor: TextAnchor
   ): { line: number; ch: number } | null {
     const selectedText = anchor.selectedText.toLowerCase();
 
     if (anchor.line !== null) {
-      const line = Math.min(Math.max(anchor.line, 0), editor.lineCount() - 1);
-      const rawLine = editor.getLine(line);
+      const lastIndex = editor.lineCount() - 1;
+      const line = Math.min(Math.max(anchor.line, 0), lastIndex);
+      const lastLine = Math.min(Math.max(anchor.lastLine ?? line, line), lastIndex);
 
+      // The selected word may sit on a later line of the same block, as in a
+      // paragraph that spans several lines.
       if (selectedText.length > 0) {
-        const ch = rawLine.toLowerCase().indexOf(selectedText);
-        return { line, ch: ch >= 0 ? ch : 0 };
+        for (let current = line; current <= lastLine; current++) {
+          const ch = editor.getLine(current).toLowerCase().indexOf(selectedText);
+          if (ch >= 0) return { line: current, ch };
+        }
       }
 
       return { line, ch: 0 };
