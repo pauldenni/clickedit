@@ -6,6 +6,19 @@ This project follows semantic versioning.
 
 ---
 
+## [1.2.0] - 2026-12-12
+
+### Added
+- ClickEdit's settings appear in Obsidian's settings search (Obsidian 1.13 and later)
+
+### Fixed
+- Double-click works in notes that were already open when ClickEdit was turned off and on again
+
+### Changed
+- Releases are built by a GitHub workflow, with build provenance attestations for main.js and manifest.json
+
+---
+
 ## [1.1.1] - 2026-12-11
 
 ### Changed
