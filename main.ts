@@ -114,9 +114,7 @@ export default class ClickEditPlugin extends Plugin {
   }
 
   private getActiveMarkdownLeaf(): WorkspaceLeaf | null {
-    const leaf = this.app.workspace.activeLeaf;
-    if (!leaf || !(leaf.view instanceof MarkdownView)) return null;
-    return leaf;
+    return this.app.workspace.getActiveViewOfType(MarkdownView)?.leaf ?? null;
   }
 
   private enterEditModeForActiveLeaf() {
@@ -404,11 +402,10 @@ class ClickEditSettingTab extends PluginSettingTab {
     const { containerEl } = this;
 
     containerEl.empty();
-    containerEl.createEl("h2", { text: "ClickEdit settings" });
 
     new Setting(containerEl)
       .setName("Double-click to edit")
-      .setDesc("Double-click a note in Reading mode to enter edit mode.")
+      .setDesc("Double-click a note in reading mode to enter edit mode.")
       .addToggle((toggle) =>
         toggle
           .setValue(this.plugin.settings.doubleClickToEdit)
@@ -419,8 +416,8 @@ class ClickEditSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Triple-click to Source mode")
-      .setDesc("Triple-click a note in Reading mode to enter Source mode directly.")
+      .setName("Triple-click for source mode")
+      .setDesc("Triple-click a note in reading mode to go straight to source mode.")
       .addToggle((toggle) =>
         toggle
           .setValue(this.plugin.settings.tripleClickToSource)
@@ -431,8 +428,8 @@ class ClickEditSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Escape to Reading mode")
-      .setDesc("Press Escape while editing to return to Reading mode.")
+      .setName("Escape to reading mode")
+      .setDesc("Press Escape while editing to return to reading mode.")
       .addToggle((toggle) =>
         toggle
           .setValue(this.plugin.settings.escapeToReading)
@@ -444,7 +441,7 @@ class ClickEditSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Edit mode")
-      .setDesc("Choose whether ClickEdit opens notes in Live Preview or Source mode.")
+      .setDesc("Choose whether ClickEdit opens notes in Live Preview or source mode.")
       .addDropdown((dropdown) =>
         dropdown
           .addOption("live-preview", "Live Preview")

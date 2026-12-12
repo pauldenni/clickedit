@@ -99,9 +99,8 @@ var ClickEditPlugin = class extends import_obsidian.Plugin {
     });
   }
   getActiveMarkdownLeaf() {
-    const leaf = this.app.workspace.activeLeaf;
-    if (!leaf || !(leaf.view instanceof import_obsidian.MarkdownView)) return null;
-    return leaf;
+    var _a, _b;
+    return (_b = (_a = this.app.workspace.getActiveViewOfType(import_obsidian.MarkdownView)) == null ? void 0 : _a.leaf) != null ? _b : null;
   }
   enterEditModeForActiveLeaf() {
     const leaf = this.getActiveMarkdownLeaf();
@@ -302,26 +301,25 @@ var ClickEditSettingTab = class extends import_obsidian.PluginSettingTab {
   display() {
     const { containerEl } = this;
     containerEl.empty();
-    containerEl.createEl("h2", { text: "ClickEdit settings" });
-    new import_obsidian.Setting(containerEl).setName("Double-click to edit").setDesc("Double-click a note in Reading mode to enter edit mode.").addToggle(
+    new import_obsidian.Setting(containerEl).setName("Double-click to edit").setDesc("Double-click a note in reading mode to enter edit mode.").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.doubleClickToEdit).onChange(async (value) => {
         this.plugin.settings.doubleClickToEdit = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian.Setting(containerEl).setName("Triple-click to Source mode").setDesc("Triple-click a note in Reading mode to enter Source mode directly.").addToggle(
+    new import_obsidian.Setting(containerEl).setName("Triple-click for source mode").setDesc("Triple-click a note in reading mode to go straight to source mode.").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.tripleClickToSource).onChange(async (value) => {
         this.plugin.settings.tripleClickToSource = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian.Setting(containerEl).setName("Escape to Reading mode").setDesc("Press Escape while editing to return to Reading mode.").addToggle(
+    new import_obsidian.Setting(containerEl).setName("Escape to reading mode").setDesc("Press Escape while editing to return to reading mode.").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.escapeToReading).onChange(async (value) => {
         this.plugin.settings.escapeToReading = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian.Setting(containerEl).setName("Edit mode").setDesc("Choose whether ClickEdit opens notes in Live Preview or Source mode.").addDropdown(
+    new import_obsidian.Setting(containerEl).setName("Edit mode").setDesc("Choose whether ClickEdit opens notes in Live Preview or source mode.").addDropdown(
       (dropdown) => dropdown.addOption("live-preview", "Live Preview").addOption("source", "Source mode").setValue(this.plugin.settings.editMode).onChange(async (value) => {
         this.plugin.settings.editMode = value;
         await this.plugin.saveSettings();
