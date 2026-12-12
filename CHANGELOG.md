@@ -6,6 +6,15 @@ This project follows semantic versioning.
 
 ---
 
+## [1.1.1] - 2026-12-11
+
+### Changed
+- Setting names use sentence case: "Triple-click for source mode" and "Escape to reading mode"
+- The settings tab no longer has a heading at the top
+- Finds the active note with Obsidian's current API instead of the deprecated `workspace.activeLeaf`
+
+---
+
 ## [1.1.0] - 2026-05-07
 
 ### Added
