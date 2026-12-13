@@ -2,7 +2,8 @@
 
 All notable changes to ClickEdit will be documented in this file.
 
-This project follows semantic versioning.
+This project follows semantic versioning. Each release's notes on GitHub are
+taken from its section here, so add one before tagging a release.
 
 ---
 
