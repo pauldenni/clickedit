@@ -27,6 +27,10 @@ To install it by hand, download `main.js` and `manifest.json` from the [latest r
 
 ClickEdit also adds three commands: **Enter edit mode**, **Enter reading mode** and **Toggle reading/editing mode**.
 
+## On mobile
+
+Double-tap a note to start editing. To go back to Reading mode, use Obsidian's reading/edit button, since phone keyboards don't usually have an Escape key. Triple-click for source mode is meant for desktop and may not work on touch screens.
+
 ## Known limitations
 
 Placing the cursor is a best guess. Some rendered elements, such as embeds and tables, don't map exactly back to a spot in the text.
