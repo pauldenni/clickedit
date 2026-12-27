@@ -2,9 +2,9 @@ blank_issues_enabled: false
 
 contact_links:
   - name: Questions or setup help
-    url: https://github.com/pauldenni/quickedit/discussions
-    about: Ask general questions, share setup issues, or discuss usage ideas.
+    url: https://github.com/pauldenni/clickedit#readme
+    about: The README covers installing, settings, mobile and known limitations.
 
   - name: Obsidian help
     url: https://help.obsidian.md/
-    about: For general Obsidian questions not specific to QuickEdit.
+    about: For general Obsidian questions not specific to ClickEdit.

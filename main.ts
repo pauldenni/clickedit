@@ -31,6 +31,8 @@ interface TextAnchor {
   line: number | null;
   /** Last line of the clicked block, to search for the selected word. */
   lastLine: number | null;
+  /** Where on the line to put the cursor, or null to look for the selected word. */
+  ch: number | null;
   blockText: string;
   selectedText: string;
 }
@@ -144,10 +146,36 @@ export default class ClickEditPlugin extends Plugin {
         }
       });
 
+      // Escape can already mean something else: close the find bar, or go back
+      // to one cursor. Obsidian does those before the keydown handler below runs,
+      // and marks every Escape as handled, so note beforehand what was open.
+      let findBar: Element | null = null;
+      let hadMultipleCursors = false;
+      const noteFindBar = () => {
+        findBar = container.querySelector(".document-search-container");
+      };
+
+      this.registerDomEvent(container, "focusin", noteFindBar);
+      this.registerDomEvent(container, "click", noteFindBar);
+
       this.registerDomEvent(container, "keydown", (event: KeyboardEvent) => {
-        if (!this.settings.escapeToReading) return;
         if (event.key !== "Escape") return;
+        hadMultipleCursors =
+          this.isEditMode(leaf) && view.editor.listSelections().length > 1;
+      }, { capture: true });
+
+      this.registerDomEvent(container, "keydown", (event: KeyboardEvent) => {
+        if (event.key !== "Escape") return;
+
+        const fromFindBar =
+          (event.target as HTMLElement | null)?.closest(".document-search-container") != null;
+        const closedFindBar = fromFindBar || (findBar !== null && !findBar.isConnected);
+        noteFindBar();
+
+        if (!this.settings.escapeToReading) return;
         if (!this.isEditMode(leaf)) return;
+        // Escape while composing text (Japanese or Chinese input) cancels it.
+        if (event.isComposing || closedFindBar || hadMultipleCursors) return;
 
         void this.enterReadingMode(leaf);
       });
@@ -266,7 +294,7 @@ export default class ClickEditPlugin extends Plugin {
 
     await leaf.setViewState(viewState);
 
-    window.requestAnimationFrame(() => {
+    leaf.view.containerEl.win.requestAnimationFrame(() => {
       const view = leaf.view;
       if (!(view instanceof MarkdownView)) return;
       view.editor.focus();
@@ -282,7 +310,7 @@ export default class ClickEditPlugin extends Plugin {
    * Markdown and editor coordinates do not always map cleanly to each other.
    */
   private async enterEditModeAtClick(leaf: WorkspaceLeaf, event: MouseEvent, forceSource = false) {
-    const anchor = this.getTextAnchorFromClick(event);
+    const anchor = this.getTextAnchorFromClick(leaf, event);
 
     const viewState = leaf.getViewState();
     if (!viewState.state) viewState.state = {};
@@ -292,7 +320,7 @@ export default class ClickEditPlugin extends Plugin {
 
     await leaf.setViewState(viewState);
 
-    window.requestAnimationFrame(() => {
+    leaf.view.containerEl.win.requestAnimationFrame(() => {
       const view = leaf.view;
       if (!(view instanceof MarkdownView)) return;
 
@@ -327,9 +355,10 @@ export default class ClickEditPlugin extends Plugin {
    * matching text after the rendered DOM is replaced by the editor. Text anchors
    * remain as fallback.
    */
-  private getTextAnchorFromClick(event: MouseEvent): TextAnchor {
+  private getTextAnchorFromClick(leaf: WorkspaceLeaf, event: MouseEvent): TextAnchor {
     const target = event.target as HTMLElement | null;
-    const selectedText = window.getSelection()?.toString().trim() ?? "";
+    // The note may be in a pop-out window, which has its own selection.
+    const selectedText = target?.doc.getSelection()?.toString().trim() ?? "";
 
     const block = target?.closest(
       "[data-line], p, li, h1, h2, h3, h4, h5, h6, blockquote, td, th"
@@ -337,10 +366,14 @@ export default class ClickEditPlugin extends Plugin {
 
     const blockText = block?.textContent?.trim() ?? target?.textContent?.trim() ?? "";
 
+    // A word selected inside an embed belongs to another note, so don't look
+    // for it in this one.
+    const embed = this.getOutermostEmbed(target);
+
     return {
-      ...this.getClickedLines(target),
+      ...(embed ? this.getEmbedLines(leaf, embed) : this.getClickedLines(target)),
       blockText: this.normalizeText(blockText),
-      selectedText: this.normalizeText(selectedText),
+      selectedText: embed ? "" : this.normalizeText(selectedText),
     };
   }
 
@@ -353,13 +386,11 @@ export default class ClickEditPlugin extends Plugin {
   private getClickedLines(target: HTMLElement | null): {
     line: number | null;
     lastLine: number | null;
+    ch: number | null;
   } {
-    const unknown = { line: null, lastLine: null };
+    const unknown = { line: null, lastLine: null, ch: null };
 
-    let sectionEl: HTMLElement | null = target;
-    while (sectionEl && !this.sectionContexts.has(sectionEl)) {
-      sectionEl = sectionEl.parentElement;
-    }
+    const sectionEl = this.getSectionElement(target);
     if (!sectionEl) return unknown;
 
     const info = this.sectionContexts.get(sectionEl)?.getSectionInfo(sectionEl);
@@ -369,7 +400,51 @@ export default class ClickEditPlugin extends Plugin {
     const offset = lineEl && sectionEl.contains(lineEl) ? Number(lineEl.getAttribute("data-line")) : 0;
     const line = info.lineStart + (Number.isFinite(offset) ? offset : 0);
 
-    return { line: Math.min(line, info.lineEnd), lastLine: info.lineEnd };
+    return { line: Math.min(line, info.lineEnd), lastLine: info.lineEnd, ch: null };
+  }
+
+  /** The rendered block that contains an element, if ClickEdit knows its context. */
+  private getSectionElement(el: HTMLElement | null): HTMLElement | null {
+    while (el && !this.sectionContexts.has(el)) el = el.parentElement;
+    return el;
+  }
+
+  /** The embed the element is in, or the outermost one when embeds are nested. */
+  private getOutermostEmbed(el: HTMLElement | null): HTMLElement | null {
+    let outermost: HTMLElement | null = null;
+    let embed = el?.closest<HTMLElement>(".internal-embed");
+    while (embed) {
+      outermost = embed;
+      embed = embed.parentElement?.closest<HTMLElement>(".internal-embed");
+    }
+    return outermost;
+  }
+
+  /**
+   * Finds where an embed is written. Embeds render in the order they're
+   * written, so the block's nth embed is the nth one Obsidian has indexed within
+   * the block's lines. Falls back to the line of the block around the embed.
+   */
+  private getEmbedLines(leaf: WorkspaceLeaf, embed: HTMLElement): {
+    line: number | null;
+    lastLine: number | null;
+    ch: number | null;
+  } {
+    const fallback = this.getClickedLines(embed.parentElement);
+
+    const sectionEl = this.getSectionElement(embed.parentElement);
+    const info = sectionEl && this.sectionContexts.get(sectionEl)?.getSectionInfo(sectionEl);
+    const file = leaf.view instanceof MarkdownView ? leaf.view.file : null;
+    if (!sectionEl || !info || !file) return fallback;
+
+    const rendered = Array.from(sectionEl.querySelectorAll<HTMLElement>(".internal-embed"))
+      .filter((el) => this.getOutermostEmbed(el) === el);
+    const written = (this.app.metadataCache.getFileCache(file)?.embeds ?? [])
+      .map((e) => e.position.start)
+      .filter(({ line }) => line >= info.lineStart && line <= info.lineEnd);
+
+    const start = written[rendered.indexOf(embed)];
+    return start ? { line: start.line, lastLine: start.line, ch: start.col } : fallback;
   }
 
   /**
@@ -390,6 +465,8 @@ export default class ClickEditPlugin extends Plugin {
       const line = Math.min(Math.max(anchor.line, 0), lastIndex);
       const lastLine = Math.min(Math.max(anchor.lastLine ?? line, line), lastIndex);
 
+      if (anchor.ch !== null) return { line, ch: anchor.ch };
+
       // The selected word may sit on a later line of the same block, as in a
       // paragraph that spans several lines.
       if (selectedText.length > 0) {
@@ -399,7 +476,7 @@ export default class ClickEditPlugin extends Plugin {
         }
       }
 
-      return { line, ch: 0 };
+      return { line, ch: this.getLineStart(editor, line) };
     }
 
     if (!anchor.blockText && !anchor.selectedText) return null;
@@ -427,11 +504,20 @@ export default class ClickEditPlugin extends Plugin {
       }
 
       if (blockMatch) {
-        return { line, ch: 0 };
+        return { line, ch: this.getLineStart(editor, line) };
       }
     }
 
     return null;
+  }
+
+  /**
+   * The first place on a line to put the cursor. In a table row that's inside the
+   * first cell: in Live Preview, a cursor before the row's first "|" makes
+   * Obsidian reformat the table, which changes the file.
+   */
+  private getLineStart(editor: MarkdownView["editor"], line: number): number {
+    return editor.getLine(line).match(/^\s*\|\s?/)?.[0].length ?? 0;
   }
 
   private normalizeText(text: string): string {

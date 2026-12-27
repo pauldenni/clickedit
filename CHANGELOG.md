@@ -7,6 +7,16 @@ taken from its section here, so add one before tagging a release.
 
 ---
 
+## [1.2.2] - 2026-12-26
+
+### Fixed
+- Pressing Escape to close the find bar, go back to a single cursor, or cancel Japanese or Chinese text input no longer switches the note to Reading mode as well
+- Double-clicking inside an embedded note puts the cursor on the embed. It used to land on an unrelated line
+- Double-clicking a word in a pop-out window puts the cursor on that word
+- Double-clicking a table cell with formatted text no longer makes Obsidian reformat the table
+
+---
+
 ## [1.2.1] - 2026-12-12
 
 ### Fixed

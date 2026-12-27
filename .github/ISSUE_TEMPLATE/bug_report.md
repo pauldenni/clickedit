@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Report a bug in QuickEdit
+about: Report a bug in ClickEdit
 title: "[Bug] "
 labels: bug
 assignees: ""

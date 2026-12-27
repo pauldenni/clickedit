@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Suggest an idea for QuickEdit
+about: Suggest an idea for ClickEdit
 title: "[Feature] "
 labels: enhancement
 assignees: ""
